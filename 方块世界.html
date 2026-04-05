@@ -1,0 +1,1510 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>方块世界 - 像素沙盒游戏</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=ZCOOL+KuaiLe&family=Noto+Sans+SC:wght@400;700&display=swap');
+
+  :root {
+    --grass: #5a9e3a;
+    --dirt: #8B5E3C;
+    --stone: #888;
+    --wood: #8B6914;
+    --leaves: #2d7a1f;
+    --sand: #e0c97a;
+    --water: #3a7bd5;
+    --coal: #333;
+    --iron: #a0a0a0;
+    --gold: #f5c518;
+    --diamond: #5de8e8;
+    --bedrock: #222;
+    --sky: #87CEEB;
+    --ui-bg: rgba(0,0,0,0.75);
+    --ui-border: #555;
+    --selected: #fff;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #1a1a2e;
+    font-family: 'ZCOOL KuaiLe', 'Noto Sans SC', sans-serif;
+    overflow: hidden;
+    user-select: none;
+  }
+
+  #game-container {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* ===== 开始界面 ===== */
+  #start-screen {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, #1a3a5c 0%, #0d1b2a 60%, #3d2b1f 100%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 100;
+  }
+
+  .title-block {
+    display: flex;
+    gap: 4px;
+    margin-bottom: 8px;
+  }
+
+  .title-pixel {
+    width: 48px;
+    height: 48px;
+    image-rendering: pixelated;
+    border: 3px solid rgba(255,255,255,0.3);
+    border-radius: 2px;
+  }
+
+  #game-title {
+    font-size: 72px;
+    color: #fff;
+    text-shadow:
+      4px 4px 0 #2d5a1b,
+      8px 8px 0 #1a3a0d,
+      0 0 40px rgba(90,158,58,0.6);
+    letter-spacing: 8px;
+    margin-bottom: 8px;
+    animation: titleFloat 3s ease-in-out infinite;
+  }
+
+  @keyframes titleFloat {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-8px); }
+  }
+
+  .subtitle {
+    color: #aed6f1;
+    font-size: 20px;
+    margin-bottom: 48px;
+    letter-spacing: 4px;
+    opacity: 0.8;
+  }
+
+  .menu-btn {
+    background: linear-gradient(180deg, #5a9e3a 0%, #3d7a25 100%);
+    border: 3px solid #2d5a1b;
+    border-bottom: 5px solid #1a3a0d;
+    color: #fff;
+    font-family: 'ZCOOL KuaiLe', sans-serif;
+    font-size: 22px;
+    padding: 14px 60px;
+    cursor: pointer;
+    margin: 8px;
+    letter-spacing: 4px;
+    transition: all 0.1s;
+    image-rendering: pixelated;
+    min-width: 280px;
+    text-align: center;
+  }
+
+  .menu-btn:hover {
+    background: linear-gradient(180deg, #6ab84a 0%, #4d8a35 100%);
+    transform: translateY(-2px);
+    box-shadow: 0 6px 0 #1a3a0d;
+  }
+
+  .menu-btn:active {
+    transform: translateY(2px);
+    border-bottom: 3px solid #1a3a0d;
+  }
+
+  .menu-btn.secondary {
+    background: linear-gradient(180deg, #555 0%, #333 100%);
+    border-color: #222;
+    border-bottom-color: #111;
+  }
+
+  .menu-btn.secondary:hover {
+    background: linear-gradient(180deg, #666 0%, #444 100%);
+    box-shadow: 0 6px 0 #111;
+  }
+
+  /* 像素装饰方块 */
+  .deco-blocks {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    height: 80px;
+    display: flex;
+    overflow: hidden;
+  }
+
+  .deco-block {
+    width: 40px;
+    height: 40px;
+    flex-shrink: 0;
+    image-rendering: pixelated;
+  }
+
+  /* ===== 游戏界面 ===== */
+  #game-screen {
+    display: none;
+    position: absolute;
+    inset: 0;
+    flex-direction: column;
+  }
+
+  #game-screen.active {
+    display: flex;
+  }
+
+  #canvas-wrapper {
+    position: relative;
+    flex: 1;
+    overflow: hidden;
+    cursor: crosshair;
+  }
+
+  #game-canvas {
+    display: block;
+    image-rendering: pixelated;
+  }
+
+  /* ===== HUD ===== */
+  #hud {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    pointer-events: none;
+  }
+
+  /* 血量 */
+  #health-bar {
+    position: absolute;
+    bottom: 80px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 3px;
+    pointer-events: none;
+  }
+
+  .heart {
+    width: 18px;
+    height: 18px;
+    font-size: 16px;
+    filter: drop-shadow(1px 1px 0 #000);
+  }
+
+  /* 工具栏 */
+  #toolbar {
+    position: absolute;
+    bottom: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 4px;
+    background: var(--ui-bg);
+    border: 2px solid var(--ui-border);
+    padding: 4px;
+    pointer-events: all;
+  }
+
+  .toolbar-slot {
+    width: 52px;
+    height: 52px;
+    border: 2px solid #555;
+    background: rgba(0,0,0,0.5);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    position: relative;
+    transition: border-color 0.1s;
+  }
+
+  .toolbar-slot:hover {
+    border-color: #aaa;
+  }
+
+  .toolbar-slot.selected {
+    border-color: #fff;
+    background: rgba(255,255,255,0.1);
+  }
+
+  .slot-icon {
+    width: 32px;
+    height: 32px;
+    image-rendering: pixelated;
+  }
+
+  .slot-label {
+    font-size: 9px;
+    color: #ccc;
+    margin-top: 1px;
+    white-space: nowrap;
+  }
+
+  .slot-count {
+    position: absolute;
+    bottom: 2px;
+    right: 4px;
+    font-size: 11px;
+    color: #fff;
+    text-shadow: 1px 1px 0 #000;
+  }
+
+  /* 坐标显示 */
+  #coords {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    color: #fff;
+    font-size: 14px;
+    text-shadow: 1px 1px 0 #000;
+    background: rgba(0,0,0,0.4);
+    padding: 4px 8px;
+    border-radius: 2px;
+  }
+
+  /* 操作提示 */
+  #tips {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    color: #ddd;
+    font-size: 13px;
+    text-shadow: 1px 1px 0 #000;
+    background: rgba(0,0,0,0.4);
+    padding: 6px 10px;
+    border-radius: 2px;
+    line-height: 1.8;
+    text-align: right;
+  }
+
+  /* 消息提示 */
+  #message {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    color: #fff;
+    font-size: 20px;
+    text-shadow: 2px 2px 0 #000;
+    background: rgba(0,0,0,0.6);
+    padding: 10px 20px;
+    border-radius: 4px;
+    opacity: 0;
+    transition: opacity 0.3s;
+    pointer-events: none;
+  }
+
+  #message.show {
+    opacity: 1;
+  }
+
+  /* 准星 */
+  #crosshair {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 20px;
+    height: 20px;
+    pointer-events: none;
+  }
+
+  #crosshair::before, #crosshair::after {
+    content: '';
+    position: absolute;
+    background: rgba(255,255,255,0.8);
+  }
+
+  #crosshair::before {
+    width: 2px;
+    height: 100%;
+    left: 50%;
+    transform: translateX(-50%);
+  }
+
+  #crosshair::after {
+    width: 100%;
+    height: 2px;
+    top: 50%;
+    transform: translateY(-50%);
+  }
+
+  /* 暂停菜单 */
+  #pause-menu {
+    display: none;
+    position: absolute;
+    inset: 0;
+    background: rgba(0,0,0,0.6);
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    z-index: 50;
+    pointer-events: all;
+  }
+
+  #pause-menu.active {
+    display: flex;
+  }
+
+  #pause-menu h2 {
+    color: #fff;
+    font-size: 40px;
+    margin-bottom: 30px;
+    text-shadow: 3px 3px 0 #000;
+  }
+
+  /* 白天/夜晚指示 */
+  #time-indicator {
+    position: absolute;
+    top: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    color: #fff;
+    font-size: 14px;
+    text-shadow: 1px 1px 0 #000;
+    background: rgba(0,0,0,0.4);
+    padding: 4px 12px;
+    border-radius: 10px;
+  }
+
+  /* 背包按钮 */
+  #backpack-btn {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    width: 48px;
+    height: 48px;
+    background: rgba(0,0,0,0.6);
+    border: 2px solid #555;
+    border-radius: 8px;
+    font-size: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.2s;
+    z-index: 50;
+  }
+
+  #backpack-btn:hover {
+    background: rgba(255,255,255,0.2);
+    border-color: #aaa;
+    transform: scale(1.1);
+  }
+
+  /* 背包 */
+  #inventory {
+    display: none;
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    background: rgba(20,20,20,0.95);
+    border: 3px solid #666;
+    border-radius: 8px;
+    padding: 20px;
+    z-index: 60;
+    pointer-events: all;
+    box-shadow: 0 0 30px rgba(0,0,0,0.5);
+  }
+
+  #inventory.active {
+    display: block;
+  }
+
+  #inventory h3 {
+    color: #fff;
+    font-size: 20px;
+    margin-bottom: 16px;
+    text-align: center;
+    letter-spacing: 4px;
+  }
+
+  .inv-grid {
+    display: grid;
+    grid-template-columns: repeat(10, 44px);
+    gap: 4px;
+    margin-bottom: 16px;
+  }
+
+  .inv-slot {
+    width: 44px;
+    height: 44px;
+    border: 2px solid #444;
+    background: rgba(0,0,0,0.6);
+    border-radius: 4px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    position: relative;
+    transition: all 0.1s;
+  }
+
+  .inv-slot:hover {
+    border-color: #aaa;
+    background: rgba(255,255,255,0.1);
+    transform: scale(1.05);
+  }
+
+  .inv-slot .slot-label {
+    font-size: 7px;
+    color: #ccc;
+  }
+
+  .slot-count {
+    position: absolute;
+    bottom: 2px;
+    right: 4px;
+    font-size: 12px;
+    font-weight: bold;
+    color: #fff;
+    text-shadow: 1px 1px 2px #000;
+  }
+
+  .slot-icon {
+    image-rendering: pixelated;
+  }
+
+  /* 快捷栏槽位 */
+  .hotbar-label {
+    color: #888;
+    font-size: 14px;
+    margin: 16px 0 8px 0;
+    text-align: center;
+  }
+
+  .hotbar-grid {
+    display: grid;
+    grid-template-columns: repeat(9, 44px);
+    gap: 4px;
+  }
+</style>
+</head>
+<body>
+
+<!-- 开始界面 -->
+<div id="start-screen">
+  <div id="game-title">方块世界</div>
+  <div class="subtitle">✦ 生存模式 ✦</div>
+  <button class="menu-btn" onclick="startGame()">🎮 开始游戏</button>
+  <button class="menu-btn secondary" onclick="showHelp()">📖 操作说明</button>
+  <div class="deco-blocks" id="deco-blocks"></div>
+</div>
+
+<!-- 游戏界面 -->
+<div id="game-screen">
+  <div id="canvas-wrapper">
+    <canvas id="game-canvas"></canvas>
+    <div id="hud">
+      <div id="coords">X: 0  Y: 0</div>
+      <div id="time-indicator">☀️ 白天</div>
+      <div id="tips">
+        左键：挖掘方块<br>
+        右键：放置方块<br>
+        滚轮/数字键：切换方块<br>
+        WASD/方向键：移动<br>
+        空格：跳跃<br>
+        E：背包<br>
+        ESC：暂停
+      </div>
+      <div id="health-bar"></div>
+      <div id="toolbar"></div>
+      <div id="backpack-btn" onclick="toggleInventory()" title="打开背包">🎒</div>
+      <div id="crosshair"></div>
+      <div id="message"></div>
+    </div>
+  </div>
+
+  <!-- 暂停菜单 -->
+  <div id="pause-menu">
+    <h2>⏸ 游戏暂停</h2>
+    <button class="menu-btn" onclick="resumeGame()">继续游戏</button>
+    <button class="menu-btn secondary" onclick="backToMenu()">返回主菜单</button>
+  </div>
+
+  <!-- 背包 -->
+  <div id="inventory">
+    <h3>🎒 背包</h3>
+    <div class="inv-grid" id="inv-grid"></div>
+    <div class="hotbar-label">快捷栏</div>
+    <div class="hotbar-grid" id="hotbar-grid"></div>
+    <div style="text-align:center;margin-top:12px;color:#888;font-size:12px;">按 E 关闭背包 | 点击背包格子装备到快捷栏</div>
+  </div>
+</div>
+
+<script>
+// ============================================================
+//  方块世界 - 核心游戏引擎
+// ============================================================
+
+const canvas = document.getElementById('game-canvas');
+const ctx = canvas.getContext('2d');
+
+// 方块类型定义
+const BLOCKS = {
+  AIR:      { id: 0, name: '空气',   color: null,    solid: false },
+  GRASS:    { id: 1, name: '草方块', color: '#5a9e3a', solid: true, topColor: '#4a8e2a', sideColor: '#8B5E3C' },
+  DIRT:     { id: 2, name: '泥土',   color: '#8B5E3C', solid: true },
+  STONE:    { id: 3, name: '石头',   color: '#888',    solid: true },
+  WOOD:     { id: 4, name: '木头',   color: '#8B6914', solid: true, ringColor: '#6B4F10' },
+  LEAVES:   { id: 5, name: '树叶',   color: '#2d7a1f', solid: true, transparent: true },
+  SAND:     { id: 6, name: '沙子',   color: '#e0c97a', solid: true },
+  WATER:    { id: 7, name: '水',     color: '#3a7bd5', solid: false, liquid: true },
+  COAL_ORE: { id: 8, name: '煤矿石', color: '#888',    solid: true, oreColor: '#222' },
+  IRON_ORE: { id: 9, name: '铁矿石', color: '#888',    solid: true, oreColor: '#c8a882' },
+  GOLD_ORE: { id:10, name: '金矿石', color: '#888',    solid: true, oreColor: '#f5c518' },
+  DIAMOND:  { id:11, name: '钻石矿', color: '#888',    solid: true, oreColor: '#5de8e8' },
+  BEDROCK:  { id:12, name: '基岩',   color: '#222',    solid: true },
+  PLANKS:   { id:13, name: '木板',   color: '#c8a050', solid: true },
+  GLASS:    { id:14, name: '玻璃',   color: 'rgba(180,220,255,0.4)', solid: true, transparent: true },
+  BRICK:    { id:15, name: '砖块',   color: '#a0522d', solid: true },
+  SNOW:     { id:16, name: '雪',     color: '#f0f0f0', solid: true },
+  TORCH:    { id:17, name: '火把',   color: '#f5a623', solid: false, light: true },
+  CRAFTING: { id:18, name: '工作台', color: '#8B6914', solid: true },
+  CHEST:    { id:19, name: '箱子',   color: '#c8a050', solid: true },
+};
+
+const BLOCK_IDS = Object.values(BLOCKS).reduce((acc, b) => { acc[b.id] = b; return acc; }, {});
+
+// 游戏配置
+const TILE = 32;
+const WORLD_W = 200;
+const WORLD_H = 80;
+const GRAVITY = 0.4;
+const JUMP_FORCE = -9;
+const MOVE_SPEED = 4;
+const REACH = 5; // 挖掘距离（格）
+
+// 游戏状态
+let world = [];
+let player = {
+  x: 50 * TILE, y: 0,
+  vx: 0, vy: 0,
+  w: TILE * 0.8, h: TILE * 1.8,
+  onGround: false,
+  health: 20, maxHealth: 20,
+  inventory: {}, // 物品数量统计
+  hotbar: [0, 0, 0, 0, 0, 0, 0, 0, 0], // 快捷栏初始为空
+  backpack: new Array(40).fill(0), // 40格背包，每格可以放一种方块
+  selectedSlot: 0,
+};
+
+let camera = { x: 0, y: 0 };
+let keys = {};
+let mousePos = { x: 0, y: 0 };
+let mouseDown = { left: false, right: false };
+let gameTime = 0; // 0-24000 (一天)
+let paused = false;
+let inventoryOpen = false;
+let gameRunning = false;
+let animFrame = null;
+let lastTime = 0;
+let particles = [];
+let clouds = [];
+let breakProgress = 0;
+let breakTarget = null;
+
+// ============================================================
+//  世界生成
+// ============================================================
+function generateWorld() {
+  world = Array.from({ length: WORLD_H }, () => new Uint8Array(WORLD_W));
+
+  // 地形高度图（柏林噪声简化版）
+  const heights = [];
+  let h = 40;
+  for (let x = 0; x < WORLD_W; x++) {
+    h += (Math.random() - 0.5) * 3;
+    h = Math.max(30, Math.min(55, h));
+    heights.push(Math.floor(h));
+  }
+
+  for (let x = 0; x < WORLD_W; x++) {
+    const surfaceY = heights[x];
+
+    for (let y = 0; y < WORLD_H; y++) {
+      if (y === WORLD_H - 1) {
+        world[y][x] = BLOCKS.BEDROCK.id;
+      } else if (y > surfaceY + 4) {
+        // 深层石头 + 矿石
+        const r = Math.random();
+        if (r < 0.02) world[y][x] = BLOCKS.COAL_ORE.id;
+        else if (r < 0.03) world[y][x] = BLOCKS.IRON_ORE.id;
+        else if (r < 0.035 && y > surfaceY + 15) world[y][x] = BLOCKS.GOLD_ORE.id;
+        else if (r < 0.038 && y > surfaceY + 20) world[y][x] = BLOCKS.DIAMOND.id;
+        else world[y][x] = BLOCKS.STONE.id;
+      } else if (y > surfaceY + 1) {
+        world[y][x] = BLOCKS.DIRT.id;
+      } else if (y === surfaceY + 1) {
+        world[y][x] = BLOCKS.DIRT.id;
+      } else if (y === surfaceY) {
+        // 沙漠区域
+        if (x > 120 && x < 160) world[y][x] = BLOCKS.SAND.id;
+        else world[y][x] = BLOCKS.GRASS.id;
+      } else if (y < surfaceY) {
+        // 水域
+        if (y > 42) world[y][x] = BLOCKS.WATER.id;
+      }
+    }
+
+    // 生成树木
+    if (x > 5 && x < WORLD_W - 5 && Math.random() < 0.06 && !(x > 120 && x < 160)) {
+      const treeY = surfaceY - 1;
+      const treeH = 4 + Math.floor(Math.random() * 3);
+      for (let ty = treeY; ty > treeY - treeH; ty--) {
+        if (ty >= 0) world[ty][x] = BLOCKS.WOOD.id;
+      }
+      // 树叶
+      for (let ly = treeY - treeH + 1; ly >= treeY - treeH - 2; ly--) {
+        for (let lx = x - 2; lx <= x + 2; lx++) {
+          if (lx >= 0 && lx < WORLD_W && ly >= 0 && Math.random() > 0.2) {
+            if (world[ly][lx] === BLOCKS.AIR.id) world[ly][lx] = BLOCKS.LEAVES.id;
+          }
+        }
+      }
+    }
+  }
+
+  // 玩家出生点
+  const spawnX = 50;
+  player.x = spawnX * TILE + TILE * 0.1;
+  player.y = (heights[spawnX] - 2) * TILE;
+
+  // 初始化背包 - 空背包，完全靠自己生存！
+  player.inventory = {};
+
+  // 云朵
+  clouds = Array.from({ length: 15 }, () => ({
+    x: Math.random() * WORLD_W * TILE,
+    y: 30 + Math.random() * 80,
+    w: 80 + Math.random() * 120,
+    h: 30 + Math.random() * 20,
+    speed: 0.2 + Math.random() * 0.3,
+  }));
+}
+
+// ============================================================
+//  渲染
+// ============================================================
+function resizeCanvas() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+
+function getSkyColor() {
+  const t = gameTime / 24000;
+  if (t < 0.25) return `hsl(210, 70%, ${20 + t * 4 * 50}%)`;
+  if (t < 0.5) return `hsl(210, 70%, 70%)`;
+  if (t < 0.75) return `hsl(${25 - (t - 0.5) * 4 * 25}, 70%, ${70 - (t - 0.5) * 4 * 50}%)`;
+  return `hsl(220, 50%, 10%)`;
+}
+
+function drawBlock(bx, by, blockId, screenX, screenY) {
+  const b = BLOCK_IDS[blockId];
+  if (!b || !b.color) return;
+
+  ctx.fillStyle = b.color;
+  ctx.fillRect(screenX, screenY, TILE, TILE);
+
+  // 特殊渲染
+  if (blockId === BLOCKS.GRASS.id) {
+    ctx.fillStyle = b.topColor;
+    ctx.fillRect(screenX, screenY, TILE, 6);
+    ctx.fillStyle = b.sideColor;
+    ctx.fillRect(screenX, screenY + 6, TILE, TILE - 6);
+  } else if (blockId === BLOCKS.WOOD.id) {
+    ctx.fillStyle = b.ringColor;
+    ctx.fillRect(screenX + 8, screenY + 4, TILE - 16, TILE - 8);
+    ctx.fillStyle = b.color;
+    ctx.fillRect(screenX + 10, screenY + 6, TILE - 20, TILE - 12);
+  } else if ([BLOCKS.COAL_ORE.id, BLOCKS.IRON_ORE.id, BLOCKS.GOLD_ORE.id, BLOCKS.DIAMOND.id].includes(blockId)) {
+    ctx.fillStyle = b.oreColor;
+    // 矿石斑点
+    [[6,6,6,6],[18,8,5,5],[8,18,5,5],[20,20,6,6]].forEach(([ox,oy,ow,oh]) => {
+      ctx.fillRect(screenX + ox, screenY + oy, ow, oh);
+    });
+  } else if (blockId === BLOCKS.WATER.id) {
+    ctx.fillStyle = `rgba(58,123,213,${0.6 + Math.sin(gameTime * 0.01 + bx) * 0.1})`;
+    ctx.fillRect(screenX, screenY, TILE, TILE);
+    ctx.fillStyle = 'rgba(100,180,255,0.3)';
+    ctx.fillRect(screenX, screenY + 4, TILE, 4);
+  } else if (blockId === BLOCKS.TORCH.id) {
+    ctx.fillStyle = '#8B6914';
+    ctx.fillRect(screenX + 14, screenY + 12, 4, 16);
+    ctx.fillStyle = '#f5a623';
+    ctx.fillRect(screenX + 12, screenY + 6, 8, 8);
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(screenX + 14, screenY + 6, 4, 4);
+  } else if (blockId === BLOCKS.CRAFTING.id) {
+    ctx.fillStyle = '#6B4F10';
+    ctx.fillRect(screenX + 4, screenY + 4, TILE - 8, TILE - 8);
+    ctx.fillStyle = '#c8a050';
+    ctx.fillRect(screenX + 6, screenY + 6, TILE - 12, TILE - 12);
+    ctx.fillStyle = '#8B6914';
+    ctx.fillRect(screenX + 10, screenY + 10, TILE - 20, TILE - 20);
+  } else if (blockId === BLOCKS.CHEST.id) {
+    ctx.fillStyle = '#8B6914';
+    ctx.fillRect(screenX + 2, screenY + 2, TILE - 4, TILE - 4);
+    ctx.fillStyle = '#c8a050';
+    ctx.fillRect(screenX + 4, screenY + 4, TILE - 8, TILE / 2 - 4);
+    ctx.fillStyle = '#f5c518';
+    ctx.fillRect(screenX + TILE/2 - 4, screenY + TILE/2 - 4, 8, 8);
+  }
+
+  // 方块边框（轻微阴影）
+  ctx.strokeStyle = 'rgba(0,0,0,0.2)';
+  ctx.lineWidth = 0.5;
+  ctx.strokeRect(screenX + 0.5, screenY + 0.5, TILE - 1, TILE - 1);
+}
+
+function drawPlayer() {
+  const sx = player.x - camera.x;
+  const sy = player.y - camera.y;
+
+  // 身体
+  ctx.fillStyle = '#3a7bd5';
+  ctx.fillRect(sx + player.w * 0.1, sy + player.h * 0.4, player.w * 0.8, player.h * 0.6);
+
+  // 头
+  ctx.fillStyle = '#f5c5a3';
+  ctx.fillRect(sx + player.w * 0.1, sy, player.w * 0.8, player.h * 0.4);
+
+  // 眼睛
+  ctx.fillStyle = '#333';
+  ctx.fillRect(sx + player.w * 0.25, sy + player.h * 0.12, player.w * 0.15, player.h * 0.1);
+  ctx.fillRect(sx + player.w * 0.6, sy + player.h * 0.12, player.w * 0.15, player.h * 0.1);
+
+  // 腿（走路动画）
+  const legAnim = Math.sin(gameTime * 0.3) * 4;
+  ctx.fillStyle = '#555';
+  ctx.fillRect(sx + player.w * 0.1, sy + player.h * 0.85, player.w * 0.35, player.h * 0.15 + legAnim);
+  ctx.fillRect(sx + player.w * 0.55, sy + player.h * 0.85, player.w * 0.35, player.h * 0.15 - legAnim);
+
+  // 手持方块
+  const heldBlock = player.hotbar[player.selectedSlot];
+  if (heldBlock && BLOCK_IDS[heldBlock]) {
+    const b = BLOCK_IDS[heldBlock];
+    if (b.color) {
+      ctx.fillStyle = b.color;
+      ctx.fillRect(sx + player.w * 0.85, sy + player.h * 0.45, 14, 14);
+    }
+  }
+}
+
+function drawClouds() {
+  ctx.fillStyle = 'rgba(255,255,255,0.85)';
+  clouds.forEach(c => {
+    const sx = c.x - camera.x;
+    if (sx > -c.w && sx < canvas.width + c.w) {
+      ctx.beginPath();
+      ctx.ellipse(sx + c.w/2, c.y, c.w/2, c.h/2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.ellipse(sx + c.w * 0.3, c.y + 5, c.w * 0.3, c.h * 0.4, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.ellipse(sx + c.w * 0.7, c.y + 5, c.w * 0.3, c.h * 0.4, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  });
+}
+
+function drawParticles() {
+  particles.forEach(p => {
+    ctx.globalAlpha = p.life / p.maxLife;
+    ctx.fillStyle = p.color;
+    ctx.fillRect(p.x - camera.x, p.y - camera.y, p.size, p.size);
+  });
+  ctx.globalAlpha = 1;
+}
+
+function drawBreakOverlay() {
+  if (!breakTarget || breakProgress <= 0) return;
+  const { bx, by } = breakTarget;
+  const sx = bx * TILE - camera.x;
+  const sy = by * TILE - camera.y;
+  const alpha = breakProgress * 0.7;
+  ctx.fillStyle = `rgba(0,0,0,${alpha})`;
+  ctx.fillRect(sx, sy, TILE, TILE);
+  // 裂纹
+  ctx.strokeStyle = `rgba(0,0,0,${alpha * 1.5})`;
+  ctx.lineWidth = 2;
+  const cracks = Math.floor(breakProgress * 5);
+  for (let i = 0; i < cracks; i++) {
+    ctx.beginPath();
+    ctx.moveTo(sx + 8 + i * 4, sy + 4);
+    ctx.lineTo(sx + 4 + i * 3, sy + TILE - 4);
+    ctx.stroke();
+  }
+}
+
+function drawHoveredBlock() {
+  const { bx, by } = getTargetBlock();
+  if (bx < 0 || bx >= WORLD_W || by < 0 || by >= WORLD_H) return;
+  if (world[by][bx] === BLOCKS.AIR.id) return;
+  const sx = bx * TILE - camera.x;
+  const sy = by * TILE - camera.y;
+  ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(sx + 1, sy + 1, TILE - 2, TILE - 2);
+}
+
+function render() {
+  resizeCanvas();
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  // 天空
+  ctx.fillStyle = getSkyColor();
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // 太阳/月亮
+  const t = gameTime / 24000;
+  const sunX = canvas.width * t;
+  const sunY = canvas.height * 0.3 - Math.sin(t * Math.PI) * canvas.height * 0.4;
+  if (t < 0.5) {
+    ctx.fillStyle = '#FFD700';
+    ctx.beginPath();
+    ctx.arc(sunX, sunY, 24, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,215,0,0.2)';
+    ctx.beginPath();
+    ctx.arc(sunX, sunY, 40, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    ctx.fillStyle = '#e8e8e8';
+    ctx.beginPath();
+    ctx.arc(sunX, sunY, 20, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 云朵
+  drawClouds();
+
+  // 计算可见范围
+  const startX = Math.max(0, Math.floor(camera.x / TILE) - 1);
+  const endX = Math.min(WORLD_W - 1, Math.ceil((camera.x + canvas.width) / TILE) + 1);
+  const startY = Math.max(0, Math.floor(camera.y / TILE) - 1);
+  const endY = Math.min(WORLD_H - 1, Math.ceil((camera.y + canvas.height) / TILE) + 1);
+
+  // 渲染方块
+  for (let y = startY; y <= endY; y++) {
+    for (let x = startX; x <= endX; x++) {
+      const blockId = world[y][x];
+      if (blockId !== BLOCKS.AIR.id) {
+        const sx = x * TILE - camera.x;
+        const sy = y * TILE - camera.y;
+        drawBlock(x, y, blockId, sx, sy);
+      }
+    }
+  }
+
+  // 悬停高亮
+  drawHoveredBlock();
+
+  // 挖掘进度
+  drawBreakOverlay();
+
+  // 粒子
+  drawParticles();
+
+  // 玩家
+  drawPlayer();
+
+  // 夜晚遮罩
+  if (t > 0.6 || t < 0.1) {
+    const nightAlpha = t > 0.6 ? Math.min(0.5, (t - 0.6) * 2) : Math.max(0, 0.5 - t * 5);
+    ctx.fillStyle = `rgba(0,0,30,${nightAlpha})`;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
+
+  // 更新HUD
+  updateHUD();
+}
+
+// ============================================================
+//  物理 & 碰撞
+// ============================================================
+function isBlockSolid(bx, by) {
+  if (bx < 0 || bx >= WORLD_W || by < 0 || by >= WORLD_H) return true;
+  const b = BLOCK_IDS[world[by][bx]];
+  return b && b.solid;
+}
+
+function updatePhysics(dt) {
+  if (paused || inventoryOpen) return;
+
+  // 重力
+  player.vy += GRAVITY;
+  if (player.vy > 20) player.vy = 20;
+
+  // 水中减速
+  const midBx = Math.floor((player.x + player.w / 2) / TILE);
+  const midBy = Math.floor((player.y + player.h / 2) / TILE);
+  const inWater = midBx >= 0 && midBx < WORLD_W && midBy >= 0 && midBy < WORLD_H &&
+    world[midBy][midBx] === BLOCKS.WATER.id;
+  if (inWater) {
+    player.vy *= 0.8;
+    player.vx *= 0.8;
+    if (keys['Space'] || keys[' ']) player.vy = -3;
+  }
+
+  // 水平移动
+  if (keys['ArrowLeft'] || keys['KeyA']) player.vx = -MOVE_SPEED;
+  else if (keys['ArrowRight'] || keys['KeyD']) player.vx = MOVE_SPEED;
+  else player.vx *= 0.7;
+
+  // 跳跃
+  if ((keys['Space'] || keys['ArrowUp'] || keys['KeyW']) && player.onGround) {
+    player.vy = JUMP_FORCE;
+    player.onGround = false;
+  }
+
+  // X轴碰撞
+  player.x += player.vx;
+  const px1 = Math.floor(player.x / TILE);
+  const px2 = Math.floor((player.x + player.w - 1) / TILE);
+  const py1 = Math.floor(player.y / TILE);
+  const py2 = Math.floor((player.y + player.h - 1) / TILE);
+
+  if (player.vx > 0) {
+    if (isBlockSolid(px2, py1) || isBlockSolid(px2, py2)) {
+      player.x = px2 * TILE - player.w;
+      player.vx = 0;
+    }
+  } else if (player.vx < 0) {
+    if (isBlockSolid(px1, py1) || isBlockSolid(px1, py2)) {
+      player.x = (px1 + 1) * TILE;
+      player.vx = 0;
+    }
+  }
+
+  // Y轴碰撞
+  player.y += player.vy;
+  const qx1 = Math.floor(player.x / TILE);
+  const qx2 = Math.floor((player.x + player.w - 1) / TILE);
+  const qy1 = Math.floor(player.y / TILE);
+  const qy2 = Math.floor((player.y + player.h - 1) / TILE);
+
+  player.onGround = false;
+  if (player.vy > 0) {
+    if (isBlockSolid(qx1, qy2) || isBlockSolid(qx2, qy2)) {
+      player.y = qy2 * TILE - player.h;
+      player.vy = 0;
+      player.onGround = true;
+    }
+  } else if (player.vy < 0) {
+    if (isBlockSolid(qx1, qy1) || isBlockSolid(qx2, qy1)) {
+      player.y = (qy1 + 1) * TILE;
+      player.vy = 0;
+    }
+  }
+
+  // 边界
+  player.x = Math.max(0, Math.min(WORLD_W * TILE - player.w, player.x));
+  if (player.y > WORLD_H * TILE) {
+    player.y = 0;
+    player.health = Math.max(0, player.health - 4);
+  }
+
+  // 摄像机跟随
+  camera.x = player.x + player.w / 2 - canvas.width / 2;
+  camera.y = player.y + player.h / 2 - canvas.height / 2;
+  camera.x = Math.max(0, Math.min(WORLD_W * TILE - canvas.width, camera.x));
+  camera.y = Math.max(0, Math.min(WORLD_H * TILE - canvas.height, camera.y));
+}
+
+// ============================================================
+//  方块交互
+// ============================================================
+function getTargetBlock() {
+  const worldMouseX = mousePos.x + camera.x;
+  const worldMouseY = mousePos.y + camera.y;
+  const bx = Math.floor(worldMouseX / TILE);
+  const by = Math.floor(worldMouseY / TILE);
+  return { bx, by };
+}
+
+function isInReach(bx, by) {
+  const px = (player.x + player.w / 2) / TILE;
+  const py = (player.y + player.h / 2) / TILE;
+  return Math.abs(bx - px) <= REACH && Math.abs(by - py) <= REACH;
+}
+
+function mineBlock() {
+  const { bx, by } = getTargetBlock();
+  if (!isInReach(bx, by)) return;
+  if (bx < 0 || bx >= WORLD_W || by < 0 || by >= WORLD_H) return;
+  const blockId = world[by][bx];
+  if (blockId === BLOCKS.AIR.id || blockId === BLOCKS.BEDROCK.id) return;
+
+  if (!breakTarget || breakTarget.bx !== bx || breakTarget.by !== by) {
+    breakTarget = { bx, by };
+    breakProgress = 0;
+  }
+
+  breakProgress += 0.05;
+  if (breakProgress >= 1) {
+    // 掉落物品
+    const b = BLOCK_IDS[blockId];
+    player.inventory[blockId] = (player.inventory[blockId] || 0) + 1;
+    spawnParticles(bx * TILE + TILE/2, by * TILE + TILE/2, b.color || '#888', 8);
+    world[by][bx] = BLOCKS.AIR.id;
+    breakTarget = null;
+    breakProgress = 0;
+    showMessage(`+1 ${b.name}`);
+    
+    // 自动添加到背包格子（如果背包中没有这种方块）
+    const backpackIndex = player.backpack.findIndex(id => id === blockId);
+    if (backpackIndex === -1) {
+      // 找第一个空格子
+      const emptySlot = player.backpack.findIndex(id => !id || id === 0);
+      if (emptySlot !== -1) {
+        player.backpack[emptySlot] = blockId;
+      }
+    }
+    
+    // 自动装备到快捷栏（只在快捷栏中没有这种方块时才添加）
+    const hasInHotbar = player.hotbar.some(id => id === blockId);
+    if (!hasInHotbar) {
+      const emptySlot = player.hotbar.findIndex(id => !id || id === 0);
+      if (emptySlot !== -1) {
+        player.hotbar[emptySlot] = blockId;
+      }
+    }
+    
+    updateToolbar();
+    if (inventoryOpen) updateInventoryUI();
+  }
+}
+
+function placeBlock() {
+  const { bx, by } = getTargetBlock();
+  if (!isInReach(bx, by)) return;
+  if (bx < 0 || bx >= WORLD_W || by < 0 || by >= WORLD_H) return;
+  if (world[by][bx] !== BLOCKS.AIR.id) return;
+
+  // 不能放在玩家身上
+  const px1 = Math.floor(player.x / TILE);
+  const px2 = Math.floor((player.x + player.w - 1) / TILE);
+  const py1 = Math.floor(player.y / TILE);
+  const py2 = Math.floor((player.y + player.h - 1) / TILE);
+  if (bx >= px1 && bx <= px2 && by >= py1 && by <= py2) return;
+
+  const blockId = player.hotbar[player.selectedSlot];
+  if (!blockId || blockId === 0) { showMessage('请先选择要放置的方块！'); return; }
+  const count = player.inventory[blockId] || 0;
+  if (count <= 0) { showMessage('没有这种方块了！'); return; }
+
+  world[by][bx] = blockId;
+  player.inventory[blockId]--;
+  if (player.inventory[blockId] <= 0) {
+    delete player.inventory[blockId];
+    // 从背包中移除该方块
+    const backpackIndex = player.backpack.findIndex(id => id === blockId);
+    if (backpackIndex !== -1) {
+      player.backpack[backpackIndex] = 0;
+    }
+    // 从快捷栏中移除该方块
+    for (let i = 0; i < player.hotbar.length; i++) {
+      if (player.hotbar[i] === blockId) {
+        player.hotbar[i] = 0;
+      }
+    }
+  }
+  updateToolbar();
+  if (inventoryOpen) updateInventoryUI();
+}
+
+function spawnParticles(x, y, color, count) {
+  for (let i = 0; i < count; i++) {
+    particles.push({
+      x, y,
+      vx: (Math.random() - 0.5) * 6,
+      vy: (Math.random() - 0.5) * 6 - 2,
+      color: color || '#888',
+      size: 3 + Math.random() * 4,
+      life: 1,
+      maxLife: 1,
+    });
+  }
+}
+
+// ============================================================
+//  HUD 更新
+// ============================================================
+function updateHUD() {
+  // 坐标
+  const bx = Math.floor((player.x + player.w/2) / TILE);
+  const by = Math.floor((player.y + player.h/2) / TILE);
+  document.getElementById('coords').textContent = `X: ${bx}  Y: ${by}`;
+
+  // 时间
+  const t = gameTime / 24000;
+  const timeEl = document.getElementById('time-indicator');
+  if (t < 0.25 || t > 0.85) timeEl.textContent = '🌙 夜晚';
+  else if (t < 0.35) timeEl.textContent = '🌅 清晨';
+  else if (t < 0.65) timeEl.textContent = '☀️ 白天';
+  else timeEl.textContent = '🌇 黄昏';
+
+  // 血量
+  const healthEl = document.getElementById('health-bar');
+  healthEl.innerHTML = '';
+  for (let i = 0; i < player.maxHealth / 2; i++) {
+    const heart = document.createElement('span');
+    heart.className = 'heart';
+    if (i * 2 + 2 <= player.health) heart.textContent = '❤️';
+    else if (i * 2 + 1 <= player.health) heart.textContent = '💔';
+    else heart.textContent = '🖤';
+    healthEl.appendChild(heart);
+  }
+}
+
+function updateToolbar() {
+  const toolbar = document.getElementById('toolbar');
+  toolbar.innerHTML = '';
+  player.hotbar.forEach((blockId, i) => {
+    const slot = document.createElement('div');
+    slot.className = 'toolbar-slot' + (i === player.selectedSlot ? ' selected' : '');
+    slot.onclick = () => { player.selectedSlot = i; updateToolbar(); };
+
+    if (blockId && blockId !== 0 && BLOCK_IDS[blockId]) {
+      const b = BLOCK_IDS[blockId];
+      // 方块图标（canvas）
+      const ic = document.createElement('canvas');
+      ic.width = 32; ic.height = 32;
+      ic.className = 'slot-icon';
+      const ictx = ic.getContext('2d');
+      if (b.color) {
+        ictx.fillStyle = b.color;
+        ictx.fillRect(0, 0, 32, 32);
+        if (blockId === BLOCKS.GRASS.id) {
+          ictx.fillStyle = b.topColor;
+          ictx.fillRect(0, 0, 32, 6);
+          ictx.fillStyle = b.sideColor;
+          ictx.fillRect(0, 6, 32, 26);
+        }
+        if (b.oreColor) {
+          ictx.fillStyle = b.oreColor;
+          ictx.fillRect(6, 6, 8, 8);
+          ictx.fillRect(18, 18, 8, 8);
+        }
+      }
+      slot.appendChild(ic);
+
+      const label = document.createElement('div');
+      label.className = 'slot-label';
+      label.textContent = b.name;
+      slot.appendChild(label);
+
+      const count = player.inventory[blockId] || 0;
+      if (count > 0) {
+        const cnt = document.createElement('div');
+        cnt.className = 'slot-count';
+        cnt.textContent = count;
+        slot.appendChild(cnt);
+      }
+    } else {
+      // 空槽位显示槽位编号
+      const num = document.createElement('div');
+      num.style.cssText = 'color:#555;font-size:16px;';
+      num.textContent = i + 1;
+      slot.appendChild(num);
+    }
+
+    toolbar.appendChild(slot);
+  });
+}
+
+let messageTimer = null;
+function showMessage(text) {
+  const el = document.getElementById('message');
+  el.textContent = text;
+  el.classList.add('show');
+  clearTimeout(messageTimer);
+  messageTimer = setTimeout(() => el.classList.remove('show'), 1500);
+}
+
+// ============================================================
+//  游戏循环
+// ============================================================
+function gameLoop(timestamp) {
+  if (!gameRunning) return;
+  const dt = Math.min((timestamp - lastTime) / 16.67, 3);
+  lastTime = timestamp;
+
+  if (!paused && !inventoryOpen) {
+    // 时间流逝：5分钟一个完整昼夜周期（24000游戏时间单位 / 300秒 / 60帧 ≈ 1.33每帧）
+    // 原来是 gameTime + 10，现在改为 + 1.33，让一天变成约5分钟
+    gameTime = (gameTime + 1.33) % 24000;
+
+    // 挖掘
+    if (mouseDown.left) mineBlock();
+    else { breakTarget = null; breakProgress = 0; }
+
+    // 物理
+    updatePhysics(dt);
+
+    // 粒子更新
+    particles.forEach(p => {
+      p.x += p.vx;
+      p.y += p.vy;
+      p.vy += 0.2;
+      p.life -= 0.03;
+    });
+    particles = particles.filter(p => p.life > 0);
+
+    // 云朵移动
+    clouds.forEach(c => {
+      c.x += c.speed;
+      if (c.x > WORLD_W * TILE) c.x = -c.w;
+    });
+  }
+
+  render();
+  animFrame = requestAnimationFrame(gameLoop);
+}
+
+// ============================================================
+//  输入处理
+// ============================================================
+function setupInput() {
+  document.addEventListener('keydown', e => {
+    keys[e.code] = true;
+    keys[e.key] = true;
+
+    if (e.code === 'Escape') {
+      if (inventoryOpen) { inventoryOpen = false; document.getElementById('inventory').classList.remove('active'); }
+      else { paused = !paused; document.getElementById('pause-menu').classList.toggle('active', paused); }
+    }
+    if (e.code === 'KeyE') {
+      if (!paused) {
+        inventoryOpen = !inventoryOpen;
+        document.getElementById('inventory').classList.toggle('active', inventoryOpen);
+        if (inventoryOpen) updateInventoryUI();
+      }
+    }
+
+    // 数字键切换槽位
+    if (e.code >= 'Digit1' && e.code <= 'Digit9') {
+      player.selectedSlot = parseInt(e.code.replace('Digit', '')) - 1;
+      updateToolbar();
+    }
+  });
+
+  document.addEventListener('keyup', e => {
+    keys[e.code] = false;
+    keys[e.key] = false;
+  });
+
+  const wrapper = document.getElementById('canvas-wrapper');
+
+  wrapper.addEventListener('mousemove', e => {
+    const rect = canvas.getBoundingClientRect();
+    mousePos.x = e.clientX - rect.left;
+    mousePos.y = e.clientY - rect.top;
+  });
+
+  wrapper.addEventListener('mousedown', e => {
+    if (e.button === 0) mouseDown.left = true;
+    if (e.button === 2) { mouseDown.right = true; placeBlock(); }
+  });
+
+  wrapper.addEventListener('mouseup', e => {
+    if (e.button === 0) mouseDown.left = false;
+    if (e.button === 2) mouseDown.right = false;
+  });
+
+  wrapper.addEventListener('contextmenu', e => e.preventDefault());
+
+  wrapper.addEventListener('wheel', e => {
+    player.selectedSlot = (player.selectedSlot + (e.deltaY > 0 ? 1 : -1) + 9) % 9;
+    updateToolbar();
+  });
+}
+
+function updateInventoryUI() {
+  // 更新 40 格背包
+  const grid = document.getElementById('inv-grid');
+  grid.innerHTML = '';
+  
+  player.backpack.forEach((blockId, i) => {
+    const slot = document.createElement('div');
+    slot.className = 'inv-slot';
+    
+    if (blockId && blockId !== 0 && BLOCK_IDS[blockId]) {
+      const b = BLOCK_IDS[blockId];
+      const count = player.inventory[blockId] || 0;
+      
+      // 方块图标
+      const ic = document.createElement('canvas');
+      ic.width = 32; ic.height = 32;
+      ic.className = 'slot-icon';
+      const ictx = ic.getContext('2d');
+      ictx.fillStyle = b.color || '#888';
+      ictx.fillRect(0, 0, 32, 32);
+      if (b.oreColor) {
+        ictx.fillStyle = b.oreColor;
+        ictx.fillRect(6, 6, 8, 8);
+        ictx.fillRect(18, 18, 8, 8);
+      }
+      slot.appendChild(ic);
+      
+      // 数量
+      if (count > 0) {
+        const cnt = document.createElement('div');
+        cnt.className = 'slot-count';
+        cnt.textContent = count;
+        slot.appendChild(cnt);
+      }
+      
+      // 点击装备到快捷栏
+      slot.onclick = () => {
+        player.hotbar[player.selectedSlot] = blockId;
+        updateToolbar();
+        updateHotbarGrid();
+        showMessage(`已装备：${b.name}`);
+      };
+    }
+    
+    grid.appendChild(slot);
+  });
+  
+  // 更新快捷栏显示
+  updateHotbarGrid();
+}
+
+function toggleInventory() {
+  inventoryOpen = !inventoryOpen;
+  document.getElementById('inventory').classList.toggle('active', inventoryOpen);
+  if (inventoryOpen) updateInventoryUI();
+}
+
+function updateHotbarGrid() {
+  const grid = document.getElementById('hotbar-grid');
+  if (!grid) return;
+  grid.innerHTML = '';
+  
+  player.hotbar.forEach((blockId, i) => {
+    const slot = document.createElement('div');
+    slot.className = 'inv-slot' + (i === player.selectedSlot ? ' selected' : '');
+    slot.style.borderColor = i === player.selectedSlot ? '#fff' : '#444';
+    
+    if (blockId && blockId !== 0 && BLOCK_IDS[blockId]) {
+      const b = BLOCK_IDS[blockId];
+      const count = player.inventory[blockId] || 0;
+      
+      const ic = document.createElement('canvas');
+      ic.width = 32; ic.height = 32;
+      ic.className = 'slot-icon';
+      const ictx = ic.getContext('2d');
+      ictx.fillStyle = b.color || '#888';
+      ictx.fillRect(0, 0, 32, 32);
+      if (b.oreColor) {
+        ictx.fillStyle = b.oreColor;
+        ictx.fillRect(6, 6, 8, 8);
+        ictx.fillRect(18, 18, 8, 8);
+      }
+      slot.appendChild(ic);
+      
+      if (count > 0) {
+        const cnt = document.createElement('div');
+        cnt.className = 'slot-count';
+        cnt.textContent = count;
+        slot.appendChild(cnt);
+      }
+    }
+    
+    slot.onclick = () => {
+      player.selectedSlot = i;
+      updateHotbarGrid();
+    };
+    
+    grid.appendChild(slot);
+  });
+}
+
+// ============================================================
+//  菜单控制
+// ============================================================
+function startGame() {
+  document.getElementById('start-screen').style.display = 'none';
+  document.getElementById('game-screen').classList.add('active');
+  generateWorld();
+  updateToolbar();
+  setupInput();
+  gameRunning = true;
+  lastTime = performance.now();
+  animFrame = requestAnimationFrame(gameLoop);
+}
+
+function resumeGame() {
+  paused = false;
+  document.getElementById('pause-menu').classList.remove('active');
+}
+
+function backToMenu() {
+  gameRunning = false;
+  cancelAnimationFrame(animFrame);
+  paused = false;
+  document.getElementById('pause-menu').classList.remove('active');
+  document.getElementById('game-screen').classList.remove('active');
+  document.getElementById('start-screen').style.display = 'flex';
+}
+
+function showHelp() {
+  alert(`🎮 方块世界 - 生存模式
+
+【操作说明】
+移动：WASD 或 方向键
+跳跃：空格键 / W / ↑
+挖掘：鼠标左键（按住）
+放置：鼠标右键
+切换方块：滚轮 或 数字键 1-9
+背包：E 键
+暂停：ESC
+
+【生存提示】
+• 背包初始为空，需要自己挖掘收集资源！
+• 挖掘方块会自动收集到背包
+• 在背包中点击已有方块可装备到快捷栏
+• 昼夜循环约5分钟一个周期
+• 夜晚会变暗，建议提前准备火把照明
+• 深层可以找到煤矿、铁矿、金矿、钻石
+
+祝你生存愉快！💎`);
+}
+
+// 装饰方块
+function initDecoBlocks() {
+  const container = document.getElementById('deco-blocks');
+  const colors = ['#5a9e3a','#8B5E3C','#888','#8B6914','#2d7a1f','#e0c97a','#3a7bd5','#5a9e3a','#8B5E3C'];
+  const count = Math.ceil(window.innerWidth / 40) + 1;
+  for (let i = 0; i < count; i++) {
+    const d = document.createElement('div');
+    d.className = 'deco-block';
+    d.style.background = colors[i % colors.length];
+    d.style.borderTop = `4px solid ${colors[(i+1) % colors.length]}`;
+    container.appendChild(d);
+  }
+}
+
+initDecoBlocks();
+window.addEventListener('resize', resizeCanvas);
+</script>
+</body>
+</html>
